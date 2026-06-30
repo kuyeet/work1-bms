@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图书管理系统</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@2.6.14/dist/vue.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios@0.21.4/dist/axios.min.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-ui@2.15.8/lib/theme-chalk/index.css">
+    <script src="https://cdn.jsdelivr.net/npm/element-ui@2.15.8/lib/index.js"></script>
+    <style>
+        body { margin: 0; padding: 20px; background: #f5f5f5; }
+        .container { max-width: 1400px; margin: 0 auto; }
+        .header { text-align: center; margin-bottom: 20px; }
+        .header h1 { color: #303133; margin: 0; }
+        .tab-content { background: white; border-radius: 4px; padding: 20px; box-shadow: 0 2px 12px 0 rgba(0,0,0,0.1); }
+        .search-bar { margin-bottom: 20px; }
+        .btn-group { margin-bottom: 20px; }
+        .el-table { margin-top: 10px; }
+        .dialog-form .el-form-item { margin-bottom: 15px; }
+    </style>
+</head>
+<body>
+    <div class="container" id="app">
+        <div class="header">
+            <h1>图书管理系统</h1>
+        </div>
+        <div class="tab-content">
+            <el-tabs v-model="activeTab" type="card">
+                <el-tab-pane label="图书管理" name="book">
+                    <div class="search-bar">
+                        <el-input v-model="bookSearch.title" placeholder="书名" style="width: 180px; margin-right: 10px;"></el-input>
+                        <el-input v-model="bookSearch.author" placeholder="作者" style="width: 180px; margin-right: 10px;"></el-input>
+                        <el-button type="primary" @click="searchBooks">搜索</el-button>
+                        <el-button @click="resetBookSearch">重置</el-button>
+                    </div>
+                    <div class="btn-group">
+                        <el-button type="primary" @click="showBookDialog = true; editBook = null;">新增图书</el-button>
+                    </div>
+                    <el-table :data="bookList" border stripe>
+                        <el-table-column prop="id" label="ID" width="60"></el-table-column>
+                        <el-table-column prop="isbn" label="ISBN" width="130"></el-table-column>
+                        <el-table-column prop="title" label="书名" min-width="120"></el-table-column>
+                        <el-table-column prop="author" label="作者" width="100"></el-table-column>
+                        <el-table-column prop="publisher" label="出版社" width="120"></el-table-column>
+                        <el-table-column prop="publishDate" label="出版日期" width="100"></el-table-column>
+                        <el-table-column prop="category" label="分类" width="80"></el-table-column>
+                        <el-table-column prop="price" label="价格" width="80"></el-table-column>
+                        <el-table-column prop="stock" label="库存" width="60"></el-table-column>
+                        <el-table-column prop="available" label="可借" width="60"></el-table-column>
+                        <el-table-column prop="status" label="状态" width="60">
+                            <template slot-scope="scope">{{ scope.row.status === 1 ? '上架' : '下架' }}</template>
+                        </el-table-column>
+                        <el-table-column label="操作" width="160">
+                            <template slot-scope="scope">
+                                <el-button size="mini" @click="editBook = scope.row; showBookDialog = true;">编辑</el-button>
+                                <el-button size="mini" type="danger" @click="deleteBook(scope.row.id)">删除</el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                    <el-pagination
+                        @size-change="handleBookSizeChange"
+                        @current-change="handleBookCurrentChange"
+                        :current-page="bookPage.pageNum"
+                        :page-sizes="[10, 20, 50]"
+                        :page-size="bookPage.pageSize"
+                        :total="bookPage.total"
+                        layout="total, sizes, prev, pager, next, jumper"
+                        style="margin-top: 20px; text-align: right;"
+                    ></el-pagination>
+                </el-tab-pane>
+
+                <el-tab-pane label="用户管理" name="user">
+                    <div class="search-bar">
+                        <el-input v-model="userSearch.username" placeholder="用户名" style="width: 200px; margin-right: 10px;"></el-input>
+                        <el-button type="primary" @click="searchUsers">搜索</el-button>
+                        <el-button @click="resetUserSearch">重置</el-button>
+                    </div>
+                    <div class="btn-group">
+                        <el-button type="primary" @click="showUserDialog = true; editUser = null;">新增用户</el-button>
+                    </div>
+                    <el-table :data="userList" border stripe>
+                        <el-table-column prop="id" label="ID" width="60"></el-table-column>
+                        <el-table-column prop="username" label="用户名" width="120"></el-table-column>
+                        <el-table-column prop="realName" label="真实姓名" width="100"></el-table-column>
+                        <el-table-column prop="email" label="邮箱" width="150"></el-table-column>
+                        <el-table-column prop="phone" label="手机号" width="120"></el-table-column>
+                        <el-table-column prop="status" label="状态" width="80">
+                            <template slot-scope="scope">{{ scope.row.status === 1 ? '正常' : '禁用' }}</template>
+                        </el-table-column>
+                        <el-table-column prop="createTime" label="创建时间" width="160"></el-table-column>
+                        <el-table-column label="操作" width="160">
+                            <template slot-scope="scope">
+                                <el-button size="mini" @click="editUser = scope.row; showUserDialog = true;">编辑</el-button>
+                                <el-button size="mini" type="danger" @click="deleteUser(scope.row.id)">删除</el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                    <el-pagination
+                        @size-change="handleUserSizeChange"
+                        @current-change="handleUserCurrentChange"
+                        :current-page="userPage.pageNum"
+                        :page-sizes="[10, 20, 50]"
+                        :page-size="userPage.pageSize"
+                        :total="userPage.total"
+                        layout="total, sizes, prev, pager, next, jumper"
+                        style="margin-top: 20px; text-align: right;"
+                    ></el-pagination>
+                </el-tab-pane>
+
+                <el-tab-pane label="借阅管理" name="borrow">
+                    <div class="search-bar">
+                        <el-input v-model="borrowSearch.userId" placeholder="用户ID" style="width: 120px; margin-right: 10px;" type="number"></el-input>
+                        <el-input v-model="borrowSearch.bookId" placeholder="图书ID" style="width: 120px; margin-right: 10px;" type="number"></el-input>
+                        <el-select v-model="borrowSearch.status" placeholder="状态" style="width: 120px; margin-right: 10px;">
+                            <el-option :value="0" label="借阅中"></el-option>
+                            <el-option :value="1" label="已归还"></el-option>
+                        </el-select>
+                        <el-button @click="searchBorrows">搜索</el-button>
+                        <el-button @click="resetBorrowSearch">重置</el-button>
+                    </div>
+                    <div class="btn-group">
+                        <el-button type="primary" @click="showBorrowDialog = true;">借阅图书</el-button>
+                    </div>
+                    <el-table :data="borrowList" border stripe>
+                        <el-table-column prop="id" label="记录ID" width="80"></el-table-column>
+                        <el-table-column prop="userId" label="用户ID" width="80"></el-table-column>
+                        <el-table-column prop="bookId" label="图书ID" width="80"></el-table-column>
+                        <el-table-column prop="borrowDate" label="借阅日期" width="160"></el-table-column>
+                        <el-table-column prop="dueDate" label="应还日期" width="160"></el-table-column>
+                        <el-table-column prop="returnDate" label="归还日期" width="160"></el-table-column>
+                        <el-table-column prop="status" label="状态" width="80">
+                            <template slot-scope="scope">{{ scope.row.status === 0 ? '借阅中' : '已归还' }}</template>
+                        </el-table-column>
+                        <el-table-column prop="fine" label="罚款" width="80"></el-table-column>
+                        <el-table-column label="操作" width="100">
+                            <template slot-scope="scope">
+                                <el-button v-if="scope.row.status === 0" size="mini" type="success" @click="returnBook(scope.row.id)">归还</el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                    <el-pagination
+                        @size-change="handleBorrowSizeChange"
+                        @current-change="handleBorrowCurrentChange"
+                        :current-page="borrowPage.pageNum"
+                        :page-sizes="[10, 20, 50]"
+                        :page-size="borrowPage.pageSize"
+                        :total="borrowPage.total"
+                        layout="total, sizes, prev, pager, next, jumper"
+                        style="margin-top: 20px; text-align: right;"
+                    ></el-pagination>
+                </el-tab-pane>
+
+                <el-tab-pane label="系统监控" name="monitor">
+                    <el-row :gutter="20" style="margin-bottom: 20px;">
+                        <el-col :span="6">
+                            <el-card shadow="hover">
+                                <div class="text-center">
+                                    <div style="font-size: 24px; font-weight: bold; color: #409EFF;">{{ monitorData.request.total || 0 }}</div>
+                                    <div style="font-size: 14px; color: #909399;">请求总数</div>
+                                </div>
+                            </el-card>
+                        </el-col>
+                        <el-col :span="6">
+                            <el-card shadow="hover">
+                                <div class="text-center">
+                                    <div style="font-size: 24px; font-weight: bold; color: #67C23A;">{{ monitorData.request.avgTime || 0 }}ms</div>
+                                    <div style="font-size: 14px; color: #909399;">平均响应时间</div>
+                                </div>
+                            </el-card>
+                        </el-col>
+                        <el-col :span="6">
+                            <el-card shadow="hover">
+                                <div class="text-center">
+                                    <div style="font-size: 24px; font-weight: bold; color: #E6A23C;">{{ monitorData.producer.total || 0 }}</div>
+                                    <div style="font-size: 14px; color: #909399;">消息发送总数</div>
+                                </div>
+                            </el-card>
+                        </el-col>
+                        <el-col :span="6">
+                            <el-card shadow="hover">
+                                <div class="text-center">
+                                    <div style="font-size: 24px; font-weight: bold; color: #F56C6C;">{{ monitorData.consumer.total || 0 }}</div>
+                                    <div style="font-size: 14px; color: #909399;">消息消费总数</div>
+                                </div>
+                            </el-card>
+                        </el-col>
+                    </el-row>
+
+                    <el-row :gutter="20">
+                        <el-col :span="12">
+                            <el-card title="请求监控" shadow="hover">
+                                <el-table :data="requestStatsList" border size="small">
+                                    <el-table-column prop="name" label="指标" width="120"></el-table-column>
+                                    <el-table-column prop="value" label="值"></el-table-column>
+                                </el-table>
+                            </el-card>
+                        </el-col>
+                        <el-col :span="12">
+                            <el-card title="状态码分布" shadow="hover">
+                                <el-table :data="statusCodeList" border size="small">
+                                    <el-table-column prop="code" label="状态码" width="100"></el-table-column>
+                                    <el-table-column prop="count" label="数量"></el-table-column>
+                                    <el-table-column label="占比">
+                                        <template slot-scope="scope">
+                                            <el-progress :percentage="scope.row.percentage" :stroke-width="8"></el-progress>
+                                        </template>
+                                    </el-table-column>
+                                </el-table>
+                            </el-card>
+                        </el-col>
+                    </el-row>
+
+                    <el-row :gutter="20" style="margin-top: 20px;">
+                        <el-col :span="12">
+                            <el-card title="Producer监控" shadow="hover">
+                                <el-table :data="producerStatsList" border size="small">
+                                    <el-table-column prop="name" label="指标" width="120"></el-table-column>
+                                    <el-table-column prop="value" label="值"></el-table-column>
+                                </el-table>
+                            </el-card>
+                        </el-col>
+                        <el-col :span="12">
+                            <el-card title="Consumer监控" shadow="hover">
+                                <el-table :data="consumerStatsList" border size="small">
+                                    <el-table-column prop="name" label="指标" width="120"></el-table-column>
+                                    <el-table-column prop="value" label="值"></el-table-column>
+                                </el-table>
+                            </el-card>
+                        </el-col>
+                    </el-row>
+                </el-tab-pane>
+            </el-tabs>
+        </div>
+
+        <el-dialog title="图书信息" :visible.sync="showBookDialog" width="500px">
+            <el-form :model="bookForm" class="dialog-form">
+                <el-form-item label="ISBN" required>
+                    <el-input v-model="bookForm.isbn"></el-input>
+                </el-form-item>
+                <el-form-item label="书名" required>
+                    <el-input v-model="bookForm.title"></el-input>
+                </el-form-item>
+                <el-form-item label="作者" required>
+                    <el-input v-model="bookForm.author"></el-input>
+                </el-form-item>
+                <el-form-item label="出版社">
+                    <el-input v-model="bookForm.publisher"></el-input>
+                </el-form-item>
+                <el-form-item label="出版日期">
+                    <el-date-picker v-model="bookForm.publishDate" type="date" value-format="yyyy-MM-dd"></el-date-picker>
+                </el-form-item>
+                <el-form-item label="分类">
+                    <el-input v-model="bookForm.category"></el-input>
+                </el-form-item>
+                <el-form-item label="价格">
+                    <el-input v-model="bookForm.price" type="number"></el-input>
+                </el-form-item>
+                <el-form-item label="库存">
+                    <el-input v-model="bookForm.stock" type="number"></el-input>
+                </el-form-item>
+                <el-form-item label="可借数量">
+                    <el-input v-model="bookForm.available" type="number"></el-input>
+                </el-form-item>
+                <el-form-item label="状态">
+                    <el-select v-model="bookForm.status">
+                        <el-option :value="1" label="上架"></el-option>
+                        <el-option :value="0" label="下架"></el-option>
+                    </el-select>
+                </el-form-item>
+                <el-form-item label="简介">
+                    <el-input v-model="bookForm.description" type="textarea" rows="3"></el-input>
+                </el-form-item>
+            </el-form>
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="showBookDialog = false">取消</el-button>
+                <el-button type="primary" @click="saveBook">确定</el-button>
+            </span>
+        </el-dialog>
+
+        <el-dialog title="用户信息" :visible.sync="showUserDialog" width="450px">
+            <el-form :model="userForm" class="dialog-form">
+                <el-form-item label="用户名" required>
+                    <el-input v-model="userForm.username"></el-input>
+                </el-form-item>
+                <el-form-item label="密码" :required="!editUser">
+                    <el-input v-model="userForm.password" type="password"></el-input>
+                </el-form-item>
+                <el-form-item label="真实姓名">
+                    <el-input v-model="userForm.realName"></el-input>
+                </el-form-item>
+                <el-form-item label="邮箱">
+                    <el-input v-model="userForm.email"></el-input>
+                </el-form-item>
+                <el-form-item label="手机号">
+                    <el-input v-model="userForm.phone"></el-input>
+                </el-form-item>
+                <el-form-item label="状态">
+                    <el-select v-model="userForm.status">
+                        <el-option :value="1" label="正常"></el-option>
+                        <el-option :value="0" label="禁用"></el-option>
+                    </el-select>
+                </el-form-item>
+            </el-form>
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="showUserDialog = false">取消</el-button>
+                <el-button type="primary" @click="saveUser">确定</el-button>
+            </span>
+        </el-dialog>
+
+        <el-dialog title="借阅图书" :visible.sync="showBorrowDialog" width="400px">
+            <el-form :model="borrowForm" class="dialog-form">
+                <el-form-item label="用户ID" required>
+                    <el-input v-model="borrowForm.userId" type="number"></el-input>
+                </el-form-item>
+                <el-form-item label="图书ID" required>
+                    <el-input v-model="borrowForm.bookId" type="number"></el-input>
+                </el-form-item>
+                <el-form-item label="借阅天数">
+                    <el-input v-model="borrowForm.borrowDays" type="number" placeholder="默认30天"></el-input>
+                </el-form-item>
+            </el-form>
+            <span slot="footer" class="dialog-footer">
+                <el-button @click="showBorrowDialog = false">取消</el-button>
+                <el-button type="primary" @click="doBorrow">确定</el-button>
+            </span>
+        </el-dialog>
+    </div>
+
+    <script>
+        const BASE_URL = '/api';
+
+        new Vue({
+            el: '#app',
+            data() {
+                return {
+                    activeTab: 'book',
+                    bookList: [],
+                    bookSearch: { title: '', author: '' },
+                    bookPage: { pageNum: 1, pageSize: 10, total: 0 },
+                    showBookDialog: false,
+                    editBook: null,
+                    bookForm: {
+                        id: null, isbn: '', title: '', author: '', publisher: '',
+                        publishDate: '', category: '', price: '', stock: 1, available: 1,
+                        status: 1, description: ''
+                    },
+                    userList: [],
+                    userSearch: { username: '' },
+                    userPage: { pageNum: 1, pageSize: 10, total: 0 },
+                    showUserDialog: false,
+                    editUser: null,
+                    userForm: {
+                        id: null, username: '', password: '', realName: '',
+                        email: '', phone: '', status: 1
+                    },
+                    borrowList: [],
+                    borrowSearch: { userId: '', bookId: '', status: '' },
+                    borrowPage: { pageNum: 1, pageSize: 10, total: 0 },
+                    showBorrowDialog: false,
+                    borrowForm: { userId: '', bookId: '', borrowDays: 30 },
+                    monitorData: { request: {}, producer: {}, consumer: {} },
+                    requestStatsList: [],
+                    statusCodeList: [],
+                    producerStatsList: [],
+                    consumerStatsList: []
+                }
+            },
+            mounted() {
+                this.loadBooks();
+            },
+            watch: {
+                activeTab(newTab) {
+                    if (newTab === 'book') this.loadBooks();
+                    else if (newTab === 'user') this.loadUsers();
+                    else if (newTab === 'borrow') this.loadBorrows();
+                    else if (newTab === 'monitor') {
+                        this.loadMonitorData();
+                    }
+                },
+                monitorData: {
+                    deep: true,
+                    handler() {
+                        this.updateMonitorLists();
+                    }
+                }
+            },
+            methods: {
+                async request(url, method = 'get', data = {}, config = {}) {
+                    try {
+                        const options = { method, url: BASE_URL + url, ...config };
+                        if (method === 'get') options.params = data;
+                        else options.data = data;
+                        const res = await axios(options);
+                        if (res.data.code === 200) return res.data.data;
+                        this.$message.error(res.data.msg);
+                        return null;
+                    } catch (e) {
+                        this.$message.error('请求失败: ' + e.message);
+                        return null;
+                    }
+                },
+                async loadBooks() {
+                    const params = { ...this.bookSearch, ...this.bookPage };
+                    const data = await this.request('/book/page', 'get', params);
+                    if (data) {
+                        this.bookList = data.records || [];
+                        this.bookPage.total = data.total || 0;
+                    }
+                },
+                searchBooks() {
+                    this.bookPage.pageNum = 1;
+                    this.loadBooks();
+                },
+                resetBookSearch() {
+                    this.bookSearch = { title: '', author: '' };
+                    this.searchBooks();
+                },
+                handleBookSizeChange(val) {
+                    this.bookPage.pageSize = val;
+                    this.loadBooks();
+                },
+                handleBookCurrentChange(val) {
+                    this.bookPage.pageNum = val;
+                    this.loadBooks();
+                },
+                saveBook() {
+                    if (!this.bookForm.isbn || !this.bookForm.title || !this.bookForm.author) {
+                        this.$message.warning('请填写必填项');
+                        return;
+                    }
+                    const method = this.editBook ? 'put' : 'post';
+                    this.request('/book', method, this.bookForm).then(() => {
+                        this.$message.success(this.editBook ? '更新成功' : '保存成功');
+                        this.showBookDialog = false;
+                        this.loadBooks();
+                    });
+                },
+                deleteBook(id) {
+                    this.$confirm('确定删除该图书?', '提示', { type: 'warning' }).then(() => {
+                        this.request('/book/' + id, 'delete').then(() => {
+                            this.$message.success('删除成功');
+                            this.loadBooks();
+                        });
+                    }).catch(() => {});
+                },
+                async loadUsers() {
+                    const params = { ...this.userSearch, ...this.userPage };
+                    const data = await this.request('/user/page', 'get', params);
+                    if (data) {
+                        this.userList = data.records || [];
+                        this.userPage.total = data.total || 0;
+                    }
+                },
+                searchUsers() {
+                    this.userPage.pageNum = 1;
+                    this.loadUsers();
+                },
+                resetUserSearch() {
+                    this.userSearch = { username: '' };
+                    this.searchUsers();
+                },
+                handleUserSizeChange(val) {
+                    this.userPage.pageSize = val;
+                    this.loadUsers();
+                },
+                handleUserCurrentChange(val) {
+                    this.userPage.pageNum = val;
+                    this.loadUsers();
+                },
+                saveUser() {
+                    if (!this.userForm.username) {
+                        this.$message.warning('请填写用户名');
+                        return;
+                    }
+                    if (!this.editUser && !this.userForm.password) {
+                        this.$message.warning('请填写密码');
+                        return;
+                    }
+                    const method = this.editUser ? 'put' : 'post';
+                    this.request('/user', method, this.userForm).then(() => {
+                        this.$message.success(this.editUser ? '更新成功' : '保存成功');
+                        this.showUserDialog = false;
+                        this.loadUsers();
+                    });
+                },
+                deleteUser(id) {
+                    this.$confirm('确定删除该用户?', '提示', { type: 'warning' }).then(() => {
+                        this.request('/user/' + id, 'delete').then(() => {
+                            this.$message.success('删除成功');
+                            this.loadUsers();
+                        });
+                    }).catch(() => {});
+                },
+                async loadBorrows() {
+                    const params = { ...this.borrowSearch, ...this.borrowPage };
+                    const data = await this.request('/borrow/page', 'get', params);
+                    if (data) {
+                        this.borrowList = data.records || [];
+                        this.borrowPage.total = data.total || 0;
+                    }
+                },
+                searchBorrows() {
+                    this.borrowPage.pageNum = 1;
+                    this.loadBorrows();
+                },
+                resetBorrowSearch() {
+                    this.borrowSearch = { userId: '', bookId: '', status: '' };
+                    this.searchBorrows();
+                },
+                handleBorrowSizeChange(val) {
+                    this.borrowPage.pageSize = val;
+                    this.loadBorrows();
+                },
+                handleBorrowCurrentChange(val) {
+                    this.borrowPage.pageNum = val;
+                    this.loadBorrows();
+                },
+                doBorrow() {
+                    if (!this.borrowForm.userId || !this.borrowForm.bookId) {
+                        this.$message.warning('请填写用户ID和图书ID');
+                        return;
+                    }
+                    const params = new URLSearchParams();
+                    params.append('userId', this.borrowForm.userId);
+                    params.append('bookId', this.borrowForm.bookId);
+                    params.append('borrowDays', this.borrowForm.borrowDays || 30);
+                    axios.post(BASE_URL + '/borrow', params).then(res => {
+                        if (res.data.code === 200) {
+                            this.$message.success('借阅成功');
+                            this.showBorrowDialog = false;
+                            this.loadBorrows();
+                        } else {
+                            this.$message.error(res.data.msg);
+                        }
+                    }).catch(e => {
+                        this.$message.error('借阅失败: ' + e.message);
+                    });
+                },
+                returnBook(id) {
+                    this.$confirm('确定归还该图书?', '提示', { type: 'warning' }).then(() => {
+                        this.request('/borrow/return/' + id, 'put').then(() => {
+                            this.$message.success('归还成功');
+                            this.loadBorrows();
+                        });
+                    }).catch(() => {});
+                },
+                async loadMonitorData() {
+                    const data = await this.request('/monitor', 'get');
+                    if (data) {
+                        this.monitorData = data;
+                    }
+                },
+                updateMonitorLists() {
+                    const req = this.monitorData.request || {};
+                    this.requestStatsList = [
+                        { name: '请求总数', value: req.total || 0 },
+                        { name: '总耗时', value: req.totalTime + 'ms' },
+                        { name: '平均响应', value: req.avgTime + 'ms' }
+                    ];
+
+                    const total = req.total || 1;
+                    this.statusCodeList = [
+                        { code: 200, count: req.status_200 || 0, percentage: Math.round(((req.status_200 || 0) / total) * 100) },
+                        { code: 400, count: req.status_400 || 0, percentage: Math.round(((req.status_400 || 0) / total) * 100) },
+                        { code: 404, count: req.status_404 || 0, percentage: Math.round(((req.status_404 || 0) / total) * 100) },
+                        { code: 500, count: req.status_500 || 0, percentage: Math.round(((req.status_500 || 0) / total) * 100) }
+                    ];
+
+                    const prod = this.monitorData.producer || {};
+                    this.producerStatsList = [
+                        { name: '发送总数', value: prod.total || 0 },
+                        { name: '发送成功', value: prod.sendSuccess || 0 },
+                        { name: '发送失败', value: prod.sendFail || 0 },
+                        { name: '平均耗时', value: prod.avgTime + 'ms' }
+                    ];
+
+                    const cons = this.monitorData.consumer || {};
+                    const borrow = cons.borrow || {};
+                    const ret = cons.return || {};
+                    this.consumerStatsList = [
+                        { name: '消费总数', value: cons.total || 0 },
+                        { name: '借阅消费成功', value: borrow.success || 0 },
+                        { name: '借阅消费失败', value: borrow.fail || 0 },
+                        { name: '借阅平均耗时', value: borrow.avgTime + 'ms' },
+                        { name: '归还消费成功', value: ret.success || 0 },
+                        { name: '归还消费失败', value: ret.fail || 0 },
+                        { name: '归还平均耗时', value: ret.avgTime + 'ms' }
+                    ];
+                }
+            }
+        });
+    </script>
+</body>
+</html>
